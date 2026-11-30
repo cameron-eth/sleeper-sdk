@@ -5,14 +5,13 @@ Network glue only; the math is `analytics.waiver_sheet`. Two entry points:
 * Sleeper: `afetch_waiver_sheet(league_id=, roster_id=)` reads the league.
 * Any other platform: `afetch_external_waiver_sheet(league)` takes the
   league as plain JSON (slots, scoring, my roster, free agents) and scores it
-  with Sleeper projections. The relay builds that JSON from OpenCLI Yahoo
-  reads.
+  with Sleeper projections.
 
 External league JSON:
 
     {
       "platform": "yahoo",
-      "league": "The Vinal/Lewis Bowl 2024",
+      "league": "My Yahoo League",
       "roster_slots": "QBx1,RBx2,WRx2,TEx1,W/R/Tx1,Kx1,DEFx1,BNx6",
       "stat_modifiers": "Passing Yards=0.04;Receptions=0.5;...",
       "uses_faab": false,
