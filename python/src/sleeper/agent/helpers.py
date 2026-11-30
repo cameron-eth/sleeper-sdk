@@ -25,6 +25,7 @@ import re
 from datetime import datetime, timezone
 from typing import Any, Optional, Sequence
 
+from sleeper.analytics.league_model import slot_fill_order
 from sleeper.analytics.start_sit import (
     INJURY_OUT,
     INJURY_WATCH,
@@ -301,6 +302,11 @@ def optimal_lineup(
 ) -> dict:
     """Pick optimal starters given roster positions and per-player projections.
 
+    Slots fill narrowest first (see `analytics.league_model.slot_fill_order`),
+    so a superflex never takes a QB that only it can use before the QB slot
+    does. Players with an `injury_status` in `INJURY_OUT` (Out, IR, Doubtful,
+    ...) or a non-Active `status` never start.
+
     Returns:
         {
           "starters": [player_id, ...],         # ordered to match roster_positions slots
@@ -315,29 +321,30 @@ def optimal_lineup(
     players = list(roster_view.get("players") or [])
     current = [p.get("player_id") for p in (roster_view.get("starters") or [])]
 
-    # Filter actives
     eligible = [p for p in players
-                if p.get("position") and p.get("status") in (None, "Active")]
+                if p.get("position")
+                and p.get("status") in (None, "Active")
+                and p.get("injury_status") not in INJURY_OUT]
 
-    chosen: list[Optional[str]] = []
-    by_slot: list[dict] = []
-    used: set[str] = set()
-
-    # Sort by projection desc; greedy fill
     def proj(p: dict) -> float:
         return projections.get(p.get("player_id") or "", 0.0)
 
-    for slot in roster_positions or []:
-        slot_u = slot.upper()
-        if slot_u in ("BN", "IR", "TAXI"):
-            continue
-        elig = SLOT_ELIGIBILITY.get(slot_u, set())
+    slots = [s for s in (roster_positions or []) if s.upper() not in ("BN", "IR", "TAXI")]
+    picks: list[Optional[dict]] = [None] * len(slots)
+    used: set[str] = set()
+    for i in slot_fill_order(slots):
+        elig = SLOT_ELIGIBILITY.get(slots[i].upper(), set())
         candidates = [p for p in eligible
                       if p.get("player_id") not in used and p.get("position") in elig]
-        candidates.sort(key=proj, reverse=True)
-        pick = candidates[0] if candidates else None
-        if pick:
+        if candidates:
+            pick = max(candidates, key=proj)
             used.add(pick["player_id"])
+            picks[i] = pick
+
+    chosen: list[Optional[str]] = []
+    by_slot: list[dict] = []
+    for slot, pick in zip(slots, picks):
+        if pick:
             chosen.append(pick["player_id"])
             by_slot.append({
                 "slot": slot,
