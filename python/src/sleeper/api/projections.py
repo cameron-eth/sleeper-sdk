@@ -107,6 +107,19 @@ class ProjectionsApi:
             merged.setdefault(proj.player_id, proj)
         return list(merged.values())
 
+    # -- schedule -----------------------------------------------------------
+
+    async def get_schedule(
+        self, season: int | str, *, season_type: str = "regular", sport: str = "nfl",
+    ) -> list[dict]:
+        """Every game of a season: `{week, home, away, date, status, game_id}`.
+
+        `status` is `pre_game` until kickoff, then `in_game` / `complete`.
+        `date` is a calendar date with no kickoff time.
+        """
+        data = await self._http.get(f"/schedule/{sport}/{season_type}/{season}")
+        return list(data or [])
+
     # -- projections --------------------------------------------------------
 
     async def get_week(
