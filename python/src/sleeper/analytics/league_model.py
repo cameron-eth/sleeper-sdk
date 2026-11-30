@@ -64,6 +64,24 @@ def starting_slots(roster_positions: Sequence[str]) -> list[str]:
     return [s.upper() for s in roster_positions if s.upper() not in _NON_STARTING]
 
 
+def slot_fill_order(slots: Sequence[str]) -> list[int]:
+    """Indices of `slots` in the order a greedy fill must take them.
+
+    Narrowest eligibility first (QB/RB/WR/TE/K/DEF, then FLEX, then
+    SUPER_FLEX), ties kept in their original order. Greedy best-available in
+    this order is exact whenever every flex set contains the narrower sets it
+    competes with, which holds for Sleeper's standard slots. Unknown slot
+    names sort last and are never filled.
+
+    ponytail: a league mixing WRRB_FLEX and REC_FLEX breaks that nesting;
+    switch to an exact assignment (Hungarian) if one ever shows up.
+    """
+    def width(i: int) -> int:
+        elig = SLOT_ELIGIBILITY.get(slots[i].upper())
+        return len(elig) if elig else 99
+    return sorted(range(len(slots)), key=lambda i: (width(i), i))
+
+
 def dedicated_slot_counts(roster_positions: Sequence[str]) -> dict[str, int]:
     """Count of dedicated single-position starting slots per position."""
     counts: dict[str, int] = {}
@@ -95,12 +113,8 @@ def optimal_starters(
     (chosen_starters, total_base_value).
     """
     players = [a for a in assets if not a.is_pick and a.position in SLOT_ELIGIBILITY]
-    slots = starting_slots(roster_positions)
-    # Most restrictive (smallest eligibility set) first; stable for determinism.
-    slots_sorted = sorted(
-        (s for s in slots if s in SLOT_ELIGIBILITY),
-        key=lambda s: len(SLOT_ELIGIBILITY[s]),
-    )
+    slots = [s for s in starting_slots(roster_positions) if s in SLOT_ELIGIBILITY]
+    slots_sorted = [slots[i] for i in slot_fill_order(slots)]
     used: set[int] = set()
     chosen: list[Asset] = []
     for slot in slots_sorted:
